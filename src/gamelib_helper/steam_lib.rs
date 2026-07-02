@@ -1,5 +1,4 @@
 use anyhow::{Context, Result};
-use dialoguer::theme::ColorfulTheme;
 use regex::Regex;
 use std::{
     fs::OpenOptions,
@@ -45,11 +44,8 @@ pub fn get_library() -> Result<steamlocate::SteamDir> {
             console::style(libraries[1].display()).bold().underlined()
         ),
     ];
-    let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Select a Steam installation to continue:")
-        .items(choices)
-        .default(0)
-        .interact()?;
+    let selection =
+        crate::interactive::select("Select a Steam installation to continue:", choices, 0)?;
 
     let library = steamlocate::SteamDir::from_dir(libraries[selection].as_path())
         .context("Failed to get library from dir")?;
@@ -154,7 +150,7 @@ pub fn set_controller_config(
             format!("launch 7th heaven {shortcut_id}")
         };
         entries.push(format!(
-            r#"\t"{shortcut_name}"
+            r#"	"{shortcut_name}"
 	{{
 		"template"		"{template}"
 	}}"#

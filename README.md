@@ -46,6 +46,52 @@ Pre-built binaries are available on the [Releases](https://github.com/dotaxis/Ma
 |------|-------------|
 | `-c`, `--canary` | Install pre-release (canary) versions of the chosen mod loader |
 | `-d`, `--deck` | Force detection of Steam Deck for controller config option |
+| `-y`, `--yes`, `--headless` | Non-interactive mode: answer every prompt with a safe default and never block on input |
+
+---
+
+## Headless / non-interactive mode
+
+The arrow-key menus require an interactive TTY, which makes it impossible to run
+MateriaForge over SSH, from CI, or from an automated deploy. Passing `--headless`
+(or setting `MF_NONINTERACTIVE=1`) answers every prompt with its default, so the
+whole install can run unattended:
+
+```bash
+MF_NONINTERACTIVE=1 MF_INSTALL_DIR="$HOME" ./MateriaForge --deck
+```
+
+The following environment variables are consulted **only** in headless mode:
+
+| Variable | Effect | Default |
+|----------|--------|---------|
+| `MF_NONINTERACTIVE` | `1`/`true`/`yes` enables headless mode (same as `--headless`) | off |
+| `MF_INSTALL_DIR` | Base directory the mod loader is installed into (`<dir>/<loader>`) | `$HOME` |
+| `MF_RUNNER` | Proton runner to use (matched by name or pretty name) | highest detected version |
+| `MF_STEAM_SHORTCUT` | `1`/`true`/`yes` to add a Steam shortcut. This fires a `steam://addnonsteamgame` URL that needs a **running Steam client**, so it is skipped by default when headless | off |
+
+In headless mode the desktop shortcut and (on Steam Deck) the controller config
+are still created; only the Steam shortcut is opt-in because it cannot work
+without an active Steam session.
+
+### Display requirement
+
+The mod loader's installer is a Windows GUI (Inno Setup) program. Even with
+`/VERYSILENT` it creates a hidden window, so Wine/Proton needs a **reachable
+display** — a purely displayless session (e.g. a bare SSH shell) fails with
+`nodrv_CreateWindow ... The graphics driver is missing`. When running over SSH
+into a machine with an active graphical session, export that session's display
+before launching:
+
+```bash
+export DISPLAY=:0
+export XAUTHORITY=/run/user/$(id -u)/xauth_XXXXXX   # from the running session
+# Proton's Steam Linux Runtime sandbox may not see your Xauthority file;
+# allowing local clients avoids an auth failure inside the container:
+xhost +local:
+MF_NONINTERACTIVE=1 MF_INSTALL_DIR="$HOME" ./MateriaForge --deck
+xhost -local:                                        # revert afterwards
+```
 
 ---
 

@@ -1,5 +1,4 @@
 use anyhow::{bail, Context, Result};
-use dialoguer::theme::ColorfulTheme;
 use lib_game_detector::data::{Game as DetectedGame, SupportedLaunchers};
 
 use crate::{
@@ -116,11 +115,11 @@ impl GameInstaller for FF7Installer {
         let selected = match (detection.steam_index, detection.alt_index) {
             (Some(steam), Some(gog)) => {
                 let choices = &["Steam", "Heroic Games"];
-                let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-                    .with_prompt("Multiple versions of FF7 detected. Which one do you want to use?")
-                    .default(0)
-                    .items(choices)
-                    .interact()?;
+                let selection = crate::interactive::select(
+                    "Multiple versions of FF7 detected. Which one do you want to use?",
+                    choices,
+                    0,
+                )?;
 
                 match selection {
                     0 => steam,
@@ -156,19 +155,17 @@ impl GameInstaller for FF7Installer {
 
         match (original, remaster) {
             (Some(og), Some(rm)) => {
-                let choices = &[&og.name, &format!("{} (2026)", rm.name)];
+                let choices = &[og.name.clone(), format!("{} (2026)", rm.name)];
                 let default_selection = match preferred_app_id {
                     Some(FF7_2026_APPID) => 1,
                     _ => 0,
                 };
-                let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-                    .with_prompt(
-                        "Multiple Steam installations of FF7 were detected. Which one do you want to patch?",
-                    )
-                    .default(default_selection)
-                    .items(choices)
-                    .interact()
-                    .context("Selection failed")?;
+                let selection = crate::interactive::select(
+                    "Multiple Steam installations of FF7 were detected. Which one do you want to patch?",
+                    choices,
+                    default_selection,
+                )
+                .context("Selection failed")?;
 
                 match selection {
                     0 => Ok(og),

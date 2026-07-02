@@ -78,6 +78,21 @@ pub fn download_asset(repo: &str, destination: PathBuf, prerelease: bool) -> Res
 }
 
 pub fn get_install_path(target: &dyn InstallTarget) -> Result<PathBuf> {
+    // Headless: install into $MF_INSTALL_DIR/<name> (default: $HOME/<name>),
+    // skipping the graphical folder picker and its confirmation prompt.
+    if *crate::interactive::NONINTERACTIVE {
+        let base = std::env::var("MF_INSTALL_DIR")
+            .ok()
+            .map(PathBuf::from)
+            .or_else(home::home_dir)
+            .context("Couldn't determine an install base directory")?;
+        let path = base.join(target.install_dir_name());
+        fs::create_dir_all(&path)
+            .with_context(|| format!("Couldn't create directory '{}'", path.display()))?;
+        log::info!("[non-interactive] Installing to '{}'", path.display());
+        return Ok(path);
+    }
+
     let term = console::Term::stdout();
     println!(
         "{} Select a destination for {}.",
@@ -244,8 +259,12 @@ pub fn install_loader(
 
     let launcher_name = target.launch_binary_with_identifier(game.app_id());
 
-    fs::copy(&launcher_path, install_path.join(launcher_name))
-        .expect(format!("Failed to copy launcher from {} to install_path", launcher_path.display()).as_str());
+    fs::copy(&launcher_path, install_path.join(launcher_name)).with_context(|| {
+        format!(
+            "Failed to copy launcher from {} to install_path",
+            launcher_path.display()
+        )
+    })?;
 
     Ok(())
 }
@@ -321,11 +340,11 @@ pub fn create_shortcuts(
 
     let term = console::Term::stdout();
     let choices = &["Yes", "No"];
-    let confirm = dialoguer::Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Do you want to add a shortcut to the Desktop?")
-        .default(0)
-        .items(choices)
-        .interact()?;
+    let confirm = crate::interactive::select(
+        "Do you want to add a shortcut to the Desktop?",
+        choices,
+        0,
+    )?;
     if confirm == 0 {
         term.clear_last_lines(1)?;
         let desktop_dir = home::home_dir()
@@ -341,11 +360,19 @@ pub fn create_shortcuts(
     let mut steam_shortcut = false;
     if let Some(dir) = steam_dir {
         let choices = &["Yes", "No"];
-        let confirm = dialoguer::Select::with_theme(&ColorfulTheme::default())
-            .with_prompt("Do you want to add a shortcut to Steam?")
-            .default(0)
-            .items(choices)
-            .interact()?;
+        // Adding a Steam shortcut fires a `steam://addnonsteamgame` URL, which
+        // requires a running Steam client to handle it. That's unavailable in a
+        // headless/SSH session, so default to "No" there unless the caller
+        // explicitly opts in with MF_STEAM_SHORTCUT.
+        let steam_default = if *crate::interactive::NONINTERACTIVE
+            && !crate::interactive::override_enabled("MF_STEAM_SHORTCUT")
+        {
+            1
+        } else {
+            0
+        };
+        let confirm =
+            crate::interactive::select("Do you want to add a shortcut to Steam?", choices, steam_default)?;
 
         if confirm == 0 {
             steam_shortcut = true;
@@ -379,11 +406,11 @@ pub fn add_controller_config(
     let term = console::Term::stdout();
     if let Some(dir) = steam_dir {
         let choices = &["Yes", "No"];
-        let confirm = dialoguer::Select::with_theme(&ColorfulTheme::default())
-            .with_prompt("Do you want to add a controller configuration to Steam?")
-            .default(0)
-            .items(choices)
-            .interact()?;
+        let confirm = crate::interactive::select(
+            "Do you want to add a controller configuration to Steam?",
+            choices,
+            0,
+        )?;
 
         if confirm == 0 {
             term.clear_last_lines(1)?;

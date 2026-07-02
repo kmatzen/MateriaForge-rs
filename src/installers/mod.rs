@@ -1,5 +1,4 @@
 use anyhow::{bail, Context, Result};
-use dialoguer::theme::ColorfulTheme;
 use lib_game_detector::get_detector;
 
 use crate::{
@@ -57,13 +56,11 @@ pub fn run(is_deck: bool) -> Result<()> {
             .iter()
             .map(|(installer, _)| installer.menu_label())
             .collect();
-        let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-            .with_prompt(
-                "Multiple supported games were detected. Which installer do you want to run?",
-            )
-            .default(0)
-            .items(&choices)
-            .interact()?;
+        let selection = crate::interactive::select(
+            "Multiple supported games were detected. Which installer do you want to run?",
+            &choices,
+            0,
+        )?;
 
         let (installer, detection) = available.remove(selection);
         let game_index = installer
@@ -127,14 +124,11 @@ fn run_install(
     config.insert("app_id", game.app_id().to_string());
 
     let choices = &["Yes", "No"];
-    let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-        .with_prompt(format!(
-            "Do you want to continue installing {}?",
-            target.mod_loader_name()
-        ))
-        .default(0)
-        .items(choices)
-        .interact()?;
+    let selection = crate::interactive::select(
+        &format!("Do you want to continue installing {}?", target.mod_loader_name()),
+        choices,
+        0,
+    )?;
 
     if selection == 1 {
         println!("Understood. Exiting.");

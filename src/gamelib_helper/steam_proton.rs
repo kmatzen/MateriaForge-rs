@@ -1,5 +1,4 @@
 use anyhow::{bail, Context, Result};
-use dialoguer::theme::ColorfulTheme;
 use std::{fs, path::PathBuf};
 
 use crate::gamelib_helper::{Runner, Runtime};
@@ -21,15 +20,30 @@ pub fn select_version(runners: &[Runner]) -> Result<Runner> {
         ver(b).total_cmp(&ver(a))
     });
 
+    if *crate::interactive::NONINTERACTIVE {
+        if let Ok(name) = std::env::var("MF_RUNNER") {
+            let name = name.trim();
+            if let Some(runner) = runners
+                .iter()
+                .find(|r| r.name == name || r.pretty_name == name)
+            {
+                log::info!("[non-interactive] Using runner from MF_RUNNER: {}", runner.pretty_name);
+                return Ok(runner.clone());
+            }
+            log::warn!("MF_RUNNER='{name}' not found among detected runners; using highest version");
+        }
+        let selected = find_highest_version(&runners)
+            .context("No Proton versions available")?
+            .clone();
+        log::info!("[non-interactive] Using Proton: {}", selected.pretty_name);
+        return Ok(selected);
+    }
+
     let choices: Vec<&str> = std::iter::once("Automatic (Recommended)")
         .chain(runners.iter().map(|r| r.pretty_name.as_str()))
         .collect();
 
-    let selection = dialoguer::Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Select a Proton version to use")
-        .default(0)
-        .items(&choices)
-        .interact()
+    let selection = crate::interactive::select("Select a Proton version to use", &choices, 0)
         .context("Proton selection failed")?;
 
     if selection == 0 {
